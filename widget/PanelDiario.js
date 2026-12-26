@@ -1,9 +1,10 @@
-// Panel diario para Scriptable (iPhone): fecha, tiempo y próximos eventos.
+// Panel diario para Scriptable (iPhone): fecha, tiempo, próximos eventos y recordatorios.
 // Tamaños: pequeño, mediano y grande.
 
 // ---------- Ajustes ----------
 const DIAS_VISTA = 7;           // días de agenda que se consultan
 const CALENDARIOS = [];         // p. ej. ["Trabajo", "Casa"]; vacío = todos
+const LISTAS = [];              // listas de Recordatorios; vacío = todas
 const UBICACION_FIJA = null;    // p. ej. { latitude: 40.42, longitude: -3.70 }; null = GPS
 const MINUTOS_REFRESCO = 30;    // orientativo: iOS decide cuándo refresca
 
@@ -98,6 +99,53 @@ async function obtenerEventos() {
   }
 }
 
+// Pendientes con fecha: vencidos y los de los próximos días. Null si no hay permiso.
+async function obtenerRecordatorios() {
+  const fin = new Date();
+  fin.setDate(fin.getDate() + DIAS_VISTA);
+  try {
+    const pendientes = await Reminder.allIncomplete();
+    return pendientes
+      .filter((r) => r.dueDate && r.dueDate <= fin)
+      .filter((r) => !LISTAS.length || LISTAS.includes(r.calendar.title));
+  } catch (e) {
+    console.warn("Recordatorios no disponibles: " + e);
+    return null;
+  }
+}
+
+function finDelDia(d) {
+  const f = new Date(d);
+  f.setHours(23, 59, 59, 999);
+  return f;
+}
+
+// Los recordatorios vencidos o sin hora van al final de su día (o de hoy),
+// para que no tapen los eventos con hora.
+function ordenRecordatorio(r) {
+  const ahora = new Date();
+  if (r.dueDate < ahora) return finDelDia(ahora);
+  return r.dueDateIncludesTime ? r.dueDate : finDelDia(r.dueDate);
+}
+
+// Une ambas listas por fecha y reserva `cupo` huecos para cada una,
+// de modo que ninguna deje fuera a la otra.
+function elegir(eventos, recordatorios, maximo, cupo) {
+  const ev = (eventos || []).map((e) => ({
+    titulo: e.title, detalle: cuando(e), color: e.calendar.color, orden: e.startDate,
+  }));
+  const re = (recordatorios || [])
+    .map((r) => ({
+      titulo: r.title, detalle: cuandoVence(r), color: r.calendar.color,
+      orden: ordenRecordatorio(r), esRecordatorio: true,
+    }))
+    .sort((a, b) => a.orden - b.orden);
+  const porOrden = (a, b) => a.orden - b.orden;
+  const reservados = [...ev.slice(0, cupo), ...re.slice(0, cupo)];
+  const resto = [...ev.slice(cupo), ...re.slice(cupo)].sort(porOrden);
+  return [...reservados, ...resto.slice(0, maximo - reservados.length)].sort(porOrden);
+}
+
 // ---------- Formato ----------
 // Códigos WMO que usa Open-Meteo -> icono SF Symbols
 function icono(codigo, esDia) {
@@ -140,6 +188,21 @@ function cuando(e) {
   return dia + " · " + (e.isAllDay ? "todo el día" : fecha(e.startDate, "HH:mm"));
 }
 
+function cuandoVence(r) {
+  const ahora = new Date();
+  const manana = new Date(ahora);
+  manana.setDate(manana.getDate() + 1);
+  const esDia = (d) => r.dueDate.toDateString() === d.toDateString();
+
+  const dia = esDia(ahora) ? "Hoy" : esDia(manana) ? "Mañana" : fecha(r.dueDate, "EEE d");
+  const hora = r.dueDateIncludesTime ? " · " + fecha(r.dueDate, "HH:mm") : "";
+  const limite = r.dueDateIncludesTime ? r.dueDate : finDelDia(r.dueDate);
+  if (limite < ahora) {
+    return "Vencido · " + (esDia(ahora) ? fecha(r.dueDate, "HH:mm") : fecha(r.dueDate, "d MMM"));
+  }
+  return dia + hora;
+}
+
 // ---------- Dibujo ----------
 function texto(pila, contenido, fuente, color) {
   const t = pila.addText(contenido);
@@ -179,29 +242,42 @@ function pintarTiempo(pila, t, conDetalle) {
   }
 }
 
-function pintarEventos(pila, eventos, maximo) {
-  if (!eventos || !eventos.length) {
-    const aviso = eventos ? "Sin eventos próximos" : "Sin acceso al calendario";
+function pintarAgenda(pila, eventos, recordatorios, maximo, cupo) {
+  const elementos = elegir(eventos, recordatorios, maximo, cupo);
+  if (!elementos.length) {
+    const aviso = !eventos
+      ? "Sin acceso al calendario"
+      : !recordatorios
+      ? "Sin acceso a recordatorios"
+      : "Nada pendiente";
     texto(pila, aviso, Font.systemFont(12), SUAVE);
     return;
   }
-  eventos.slice(0, maximo).forEach((e, i) => {
+  elementos.forEach((e, i) => {
     if (i) pila.addSpacer(7);
     const fila = pila.addStack();
     fila.centerAlignContent();
-    const barra = fila.addStack();
-    barra.size = new Size(3, 28);
-    barra.cornerRadius = 1.5;
-    barra.backgroundColor = e.calendar.color;
-    fila.addSpacer(7);
+    if (e.esRecordatorio) {
+      fila.url = "x-apple-reminderkit://"; // abre Recordatorios (mediano y grande)
+      const img = fila.addImage(SFSymbol.named("circle").image);
+      img.imageSize = new Size(13, 13);
+      img.tintColor = e.color;
+      fila.addSpacer(5);
+    } else {
+      const barra = fila.addStack();
+      barra.size = new Size(3, 28);
+      barra.cornerRadius = 1.5;
+      barra.backgroundColor = e.color;
+      fila.addSpacer(7);
+    }
     const col = fila.addStack();
     col.layoutVertically();
-    texto(col, e.title || "(Sin título)", Font.semiboldSystemFont(13), TEXTO);
-    texto(col, cuando(e), Font.systemFont(11), SUAVE);
+    texto(col, e.titulo || "(Sin título)", Font.semiboldSystemFont(13), TEXTO);
+    texto(col, e.detalle, Font.systemFont(11), SUAVE);
   });
 }
 
-function crearWidget(familia, tiempo, eventos) {
+function crearWidget(familia, tiempo, eventos, recordatorios) {
   const w = new ListWidget();
   const g = new LinearGradient();
   g.colors = FONDO;
@@ -215,7 +291,7 @@ function crearWidget(familia, tiempo, eventos) {
     pintarFecha(w);
     pintarTiempo(w, tiempo, false);
     w.addSpacer();
-    pintarEventos(w, eventos, 1);
+    pintarAgenda(w, eventos, recordatorios, 1, 0);
   } else if (familia === "large") {
     const cab = w.addStack();
     const izq = cab.addStack();
@@ -226,7 +302,7 @@ function crearWidget(familia, tiempo, eventos) {
     der.layoutVertically();
     pintarTiempo(der, tiempo, true);
     w.addSpacer(14);
-    pintarEventos(w, eventos, 6);
+    pintarAgenda(w, eventos, recordatorios, 6, 2);
     w.addSpacer();
   } else {
     const fila = w.addStack();
@@ -239,7 +315,7 @@ function crearWidget(familia, tiempo, eventos) {
     fila.addSpacer(14);
     const der = fila.addStack();
     der.layoutVertically();
-    pintarEventos(der, eventos, 3);
+    pintarAgenda(der, eventos, recordatorios, 3, 1);
     der.addSpacer();
     fila.addSpacer();
   }
@@ -247,8 +323,12 @@ function crearWidget(familia, tiempo, eventos) {
 }
 
 // ---------- Inicio ----------
-const [tiempo, eventos] = await Promise.all([obtenerTiempo(), obtenerEventos()]);
-const widget = crearWidget(config.widgetFamily || "medium", tiempo, eventos);
+const [tiempo, eventos, recordatorios] = await Promise.all([
+  obtenerTiempo(),
+  obtenerEventos(),
+  obtenerRecordatorios(),
+]);
+const widget = crearWidget(config.widgetFamily || "medium", tiempo, eventos, recordatorios);
 if (config.runsInWidget) {
   Script.setWidget(widget);
 } else {
