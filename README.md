@@ -6,7 +6,10 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 ## Jugar
 
 Abre `index.html` en el navegador, o sirve la carpeta con `npm start` y entra en <http://localhost:8080>.
-La partida se guarda sola en el navegador.
+La partida, las preferencias y las estadísticas se guardan solas en el navegador.
+
+En el menú se eligen la velocidad de los rivales y el sonido, y se consultan las reglas y las estadísticas.
+El botón «Jugadas» muestra lo que ha hecho cada jugador en la ronda.
 
 ## Reglas
 

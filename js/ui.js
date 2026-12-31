@@ -1,10 +1,66 @@
 /* Interfaz: pinta el estado del motor y convierte toques y arrastres en jugadas. */
 {
   const R = Remigio, AI = RemigioAI, KEY = 'remigio.v1', ME = 0;
+  const DELAY = { slow: 1500, normal: 750, fast: 280 }, GLIDE = { slow: 380, normal: 260, fast: 150 };
   const $ = id => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 640px)');
 
   let s, undo = [], sel = new Set(), note = null, sortBy = 0, timer = 0;
+
+  /* ---------- Preferencias y estadísticas (se guardan aparte de la partida) ---------- */
+  const load = (key, base) => { try { return { ...base, ...JSON.parse(localStorage.getItem(key)) }; } catch { return { ...base }; } };
+  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ } };
+  const NO_STATS = { rounds: 0, closed: 0, remigios: 0, games: 0, wins: 0, ties: 0, streak: 0, best: 0 };
+  const prefs = load('remigio.prefs', { speed: 'normal', sound: 'on' });
+  let stats = load('remigio.stats', NO_STATS);
+
+  function record() { // se llama una sola vez, al cerrarse la ronda
+    const { winner, remigio, champions } = s.result;
+    stats.rounds++;
+    if (winner === ME) { stats.closed++; if (remigio) stats.remigios++; }
+    if (champions) {
+      stats.games++;
+      if (!champions.includes(ME)) stats.streak = 0;
+      else if (champions.length > 1) stats.ties++; // un empate ni suma ni corta la racha
+      else { stats.wins++; stats.best = Math.max(stats.best, ++stats.streak); }
+    }
+    store('remigio.stats', stats);
+  }
+
+  /* ---------- Sonido sintetizado ---------- */
+  let audio;
+  function wake() { // los navegadores solo dejan sonar tras un gesto
+    if (prefs.sound !== 'on') return;
+    try { audio ||= new AudioContext(); if (audio.state === 'suspended') audio.resume().catch(() => {}); } catch { /* sin audio */ }
+  }
+  function slide(at = 0, pitch = 2400) { // roce de carta: ruido filtrado muy corto
+    const len = .07, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    const src = audio.createBufferSource(), band = audio.createBiquadFilter(), vol = audio.createGain();
+    src.buffer = buf; band.type = 'bandpass'; band.frequency.value = pitch; vol.gain.value = .5;
+    src.connect(band).connect(vol).connect(audio.destination);
+    src.start(audio.currentTime + at);
+  }
+  function tone(freq, at = 0, len = .25, level = .12) {
+    const osc = audio.createOscillator(), vol = audio.createGain(), t = audio.currentTime + at;
+    osc.type = 'triangle'; osc.frequency.value = freq;
+    vol.gain.setValueAtTime(level, t); vol.gain.exponentialRampToValueAtTime(.001, t + len);
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t); osc.stop(t + len);
+  }
+  const SOUNDS = {
+    draw: () => slide(0, 3200),
+    discard: () => slide(0, 1600),
+    lay: () => slide(),
+    meld: () => [0, .07, .14].forEach(t => slide(t)),
+    turn: () => tone(660, .08, .18, .07),
+    error: () => tone(170, 0, .16),
+    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .11, .4)),
+    lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * .16, .4)),
+  };
+  function play(name) { if (prefs.sound === 'on' && audio?.state === 'running') SOUNDS[name](); }
+  addEventListener('pointerdown', wake, true);
+  addEventListener('keydown', wake, true);
 
   /* ---------- Dibujo de cartas ---------- */
   const SUIT = [
@@ -68,7 +124,7 @@
   function render() {
     const old = new Map([...document.querySelectorAll('main [data-c]')].map(e => [e.dataset.c, e.getBoundingClientRect()]));
     const focus = document.activeElement?.dataset?.c;
-    const mark = chosen(), play = myTurn() && s.phase === 'play', draw = myTurn() && s.phase === 'draw';
+    const mark = chosen(), acting = myTurn() && s.phase === 'play', draw = myTurn() && s.phase === 'draw';
     const plan = mark.length > 2 && R.solver(mark, 'pts').exact();
 
     $('round').innerHTML = `<span>Ronda ${s.round}</span><b class="sep"> · </b><span>Tú: ${s.players[ME].total} de ${s.opts.limit}</span>`;
@@ -79,10 +135,10 @@
 
     const top = s.discard[s.discard.length - 1];
     $('piles').innerHTML = `<button type="button" class="pile ${draw ? 'go' : ''}" id="stock" aria-label="Mazo, ${s.stock.length} cartas"><span class="card back">${BACK}</span><small>${s.stock.length}</small></button>
-      <button type="button" class="pile ${draw || (play && mark.length === 1) ? 'go' : ''}" id="discard" aria-label="Descarte: ${top ? nameOf(top) : 'vacío'}">${top ? plain(top) : '<span class="hole"></span>'}</button>`;
+      <button type="button" class="pile ${draw || (acting && mark.length === 1) ? 'go' : ''}" id="discard" aria-label="Descarte: ${top ? nameOf(top) : 'vacío'}">${top ? plain(top) : '<span class="hole"></span>'}</button>`;
 
     const open = s.players[ME].openedAt;
-    $('melds').innerHTML = s.melds.map(m => `<button type="button" class="meld ${play && open && mark.length && mark.some(c => R.fit(m, c)) ? 'go' : ''}" data-meld="${m.id}" aria-label="Combinación de ${s.players[m.owner].name}: ${m.cards.map(nameOf).join(', ')}">${m.cards.map(plain).join('')}</button>`).join('')
+    $('melds').innerHTML = s.melds.map(m => `<button type="button" class="meld ${acting && open && mark.length && mark.some(c => R.fit(m, c)) ? 'go' : ''}" data-meld="${m.id}" aria-label="Combinación de ${s.players[m.owner].name}: ${m.cards.map(nameOf).join(', ')}">${m.cards.map(plain).join('')}</button>`).join('')
       || '<p class="empty">Aquí irán los tríos y las escaleras que se bajen.</p>';
 
     const hand = mine(), split = narrow.matches && hand.length > 6 ? Math.ceil(hand.length / 2) : hand.length;
@@ -92,8 +148,8 @@
     $('status').textContent = note?.text || prompt();
     $('status').className = note?.bad ? 'bad' : '';
     $('btn-meld').textContent = plan ? `Bajar · ${plan.pts}` : 'Bajar';
-    $('btn-meld').classList.toggle('off', !(play && plan));
-    $('btn-discard').classList.toggle('off', !(play && mark.length === 1));
+    $('btn-meld').classList.toggle('off', !(acting && plan));
+    $('btn-discard').classList.toggle('off', !(acting && mark.length === 1));
     $('btn-undo').classList.toggle('off', !undo.length);
     $('btn-hint').classList.toggle('off', !myTurn());
     $('btn-sort').textContent = sortBy % 2 ? 'Por número' : 'Por palo';
@@ -110,28 +166,36 @@
       if (!from) continue;
       const dx = from.left - to.left, dy = from.top - to.top;
       if (Math.abs(dx) + Math.abs(dy) < 4) continue;
-      el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
+      el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: GLIDE[prefs.speed], easing: 'cubic-bezier(.2,.8,.3,1)' });
     }
   }
   let lastSeat = 1;
+
+  // El foco inicial va a un botón del final: se vuelve arriba para leer desde el título.
+  const show = id => { $(id).showModal(); $(id).scrollTop = 0; };
 
   /* ---------- Partida ---------- */
   const pack = () => ({ s, undo, sortBy });
   function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* sin almacenamiento se juega igual */ } }
   const say = (text, bad) => { note = text ? { text, bad } : null; };
 
-  function describe(a, before) {
+  function describe(a, before, top) {
     const c = id => nameOf(before.find(x => x.id === id));
-    if (a.t === 'draw') return a.from === 'stock' ? 'roba del mazo' : 'coge el descarte';
-    if (a.t === 'meld') return `baja ${a.ids.length} cartas`;
+    if (a.t === 'draw') return a.from === 'stock' ? 'roba del mazo' : `coge ${nameOf(top)} del descarte`;
+    if (a.t === 'meld') return `baja ${a.ids.map(c).join(', ')}`;
+    if (a.t === 'lay' && s.players[a.seat].hand.length === before.length) return `cambia ${c(a.id)} por un comodín`;
     return `${a.t === 'lay' ? 'añade' : 'suelta'} ${c(a.id)}`;
   }
 
   function act(a) {
-    const seat = s.turn, player = s.players[seat], before = player.hand, copy = JSON.stringify(s);
-    try { R.apply(s, a); } catch (e) { say(e.message, true); render(); return false; }
+    const seat = s.turn, player = s.players[seat], before = player.hand, top = s.discard[s.discard.length - 1], ended = p => p === 'roundEnd' || p === 'gameEnd', turnNo = s.turnNo, copy = JSON.stringify(s);
+    try { R.apply(s, a); } catch (e) { play('error'); say(e.message, true); render(); return false; }
     lastSeat = seat || 1;
-    player.last = describe(a, before);
+    const text = describe({ ...a, seat }, before, top);
+    player.last = a.t === 'meld' ? `baja ${a.ids.length} cartas` : text;
+    (s.log ||= []).push({ n: turnNo, seat, text });
+    if (ended(s.phase)) { record(); play(s.result.winner === ME ? 'win' : 'lose'); }
+    else { play(a.t); if (seat !== ME && s.turn === ME) play('turn'); }
     if (seat === ME) undo = a.t === 'meld' || a.t === 'lay' ? [...undo, copy] : [];
     sel.clear();
     say('');
@@ -142,7 +206,7 @@
   function settle() {
     clearTimeout(timer);
     if (s.phase === 'roundEnd' || s.phase === 'gameEnd') { undo = []; timer = setTimeout(showEnd, 700); }
-    else if (s.turn !== ME) timer = setTimeout(rivalPlays, calm.matches ? 500 : 750);
+    else if (s.turn !== ME) timer = setTimeout(rivalPlays, DELAY[prefs.speed]);
     save();
     render();
   }
@@ -166,7 +230,6 @@
 
   function showEnd() {
     const { winner, remigio, points, champions } = s.result, over = s.phase === 'gameEnd';
-    const who = i => (i === ME ? 'Tú' : s.players[i].name);
     $('end-title').textContent = over
       ? (champions.length > 1 ? 'Partida empatada' : champions[0] === ME ? '¡Ganas la partida!' : `${who(champions[0])} gana la partida`)
       : winner < 0 ? 'Ronda sin cierre' : winner === ME ? (remigio ? '¡Remigio!' : '¡Has cerrado!') : `${who(winner)} cierra${remigio ? ' con remigio' : ''}`;
@@ -175,7 +238,7 @@
     $('end-rows').innerHTML = s.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total).map(({ p, i }) =>
       `<div class="score"><b>${who(i)}</b><span>+${points[i]}</span><span class="big">${p.total}</span>${p.hand.length ? `<div class="cards">${p.hand.map(c => `<span class="${cls(c)}">${face(c)}</span>`).join('')}</div>` : ''}</div>`).join('');
     $('btn-next').textContent = over ? 'Jugar otra partida' : 'Siguiente ronda';
-    if (!$('dlg-end').open) $('dlg-end').showModal();
+    if (!$('dlg-end').open) show('dlg-end');
   }
 
   /* ---------- Acciones del jugador ---------- */
@@ -183,10 +246,11 @@
     if (s.turn !== ME) say('Espera a tu turno.', true);
     else if (s.phase === 'draw') say('Primero roba una carta.', true);
     else if (s.phase === 'play') return true;
+    play('error');
     render();
     return false;
   };
-  const warn = text => { say(text, true); render(); };
+  const warn = text => { play('error'); say(text, true); render(); };
 
   function drawFrom(from) {
     if (s.turn !== ME) return warn('Espera a tu turno.');
@@ -290,10 +354,46 @@
   });
 
   /* ---------- Diálogos ---------- */
-  $('btn-rules').onclick = () => $('dlg-rules').showModal();
+  $('btn-rules').onclick = () => show('dlg-rules');
+  $('btn-menu').onclick = () => {
+    for (const k of ['speed', 'sound']) $('form-prefs').elements[k].value = prefs[k];
+    show('dlg-menu');
+  };
+  $('form-prefs').onsubmit = e => e.preventDefault();
+  $('form-prefs').onchange = e => {
+    prefs[e.target.name] = e.target.value;
+    store('remigio.prefs', prefs);
+    wake();
+    if (e.target.value === 'on') setTimeout(play, 80, 'meld'); // muestra de cómo suena
+  };
+  const who = i => (i === ME ? 'Tú' : s.players[i].name);
+  $('btn-log').onclick = () => {
+    const turns = new Map();
+    for (const { n, seat, text } of s.log || []) turns.has(n) ? turns.get(n).moves.push(text) : turns.set(n, { seat, moves: [text] });
+    $('log').innerHTML = [...turns.values()].reverse().map(t => `<li><b class="${t.seat === ME ? 'me' : ''}">${who(t.seat)}:</b> ${t.moves.join('; ')}.</li>`).join('') || '<li>Todavía no ha jugado nadie en esta ronda.</li>';
+    show('dlg-log');
+  };
+  function showStats() {
+    const pct = (a, b) => (b ? `${Math.round(a / b * 100)} %` : '–');
+    $('stats').innerHTML = [[stats.games, 'partidas jugadas'], [stats.wins, 'ganadas'], [pct(stats.wins, stats.games), 'de victorias'],
+      [stats.streak, 'racha actual'], [stats.best, 'mejor racha'], [stats.ties, 'empates'],
+      [stats.rounds, 'rondas jugadas'], [stats.closed, 'cerradas por ti'], [stats.remigios, 'remigios tuyos']].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('');
+    const rows = s.history || [];
+    $('history').innerHTML = rows.length ? `<table><thead><tr><th>Ronda</th>${s.players.map((_, i) => `<th>${who(i)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(h => `<tr><td>${h.round}</td>${h.points.map(p => `<td>${p}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td>${s.players.map(p => `<td>${p.total}</td>`).join('')}</tr></tfoot></table>` : '<p>Aparecerá al terminar la primera ronda.</p>';
+    $('btn-reset').textContent = 'Borrar estadísticas';
+  }
+  $('btn-stats').onclick = () => { showStats(); show('dlg-stats'); };
+  $('btn-reset').onclick = () => { // pide confirmación en el propio botón
+    if ($('btn-reset').textContent !== '¿Seguro? Borrar') { $('btn-reset').textContent = '¿Seguro? Borrar'; return; }
+    stats = { ...NO_STATS };
+    store('remigio.stats', stats);
+    showStats();
+  };
   $('btn-new').onclick = () => {
     for (const k of ['rivals', 'level', 'min', 'limit']) $('form-new').elements[k].value = s.opts[k];
-    $('dlg-new').showModal();
+    show('dlg-new');
   };
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
   $('form-new').onsubmit = e => {

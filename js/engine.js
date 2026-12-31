@@ -111,7 +111,7 @@
   function newGame(opts = {}, rnd = Math.random) {
     opts = { ...DEFAULTS, ...opts };
     const s = {
-      opts, round: 0, starter: Math.floor(rnd() * (opts.rivals + 1)),
+      opts, round: 0, history: [], starter: Math.floor(rnd() * (opts.rivals + 1)),
       players: NAMES.slice(0, opts.rivals + 1).map(name => ({ name, total: 0 })),
     };
     return deal(s, rnd);
@@ -132,6 +132,7 @@
     s.locked = null;  // carta cogida del descarte este turno
     s.drawn = null;
     s.result = null;
+    s.log = [];       // jugadas de la ronda, para la interfaz
     return s;
   }
 
@@ -141,6 +142,7 @@
     const points = s.players.map((p, i) => (i === winner ? 0 : sum(p.hand, handPts) * (remigio ? 2 : 1)));
     s.players.forEach((p, i) => { p.total += points[i]; });
     s.result = { winner, remigio, points };
+    (s.history ||= []).push({ round: s.round, points });
     s.phase = 'roundEnd';
     if (s.players.some(p => p.total >= s.opts.limit)) {
       const low = Math.min(...s.players.map(p => p.total));
