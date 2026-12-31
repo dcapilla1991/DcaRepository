@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Remigio de cartas</title>
+<meta name="claude:search" content="Juego de cartas Remigio, el rummy español, contra uno, dos o tres rivales automáticos. Se roba, se bajan tríos y escaleras, se añaden cartas a la mesa y se descarta hasta cerrar. Tapete granate con cartas de marfil y reverso de azulejo azul. También: rummy, chinchón, continental, card game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236d1026'/><path d='M16 5c4 6 10 9 10 14a5 5 0 0 1-9 3l2 5h-6l2-5a5 5 0 0 1-9-3C6 14 12 11 16 5z' fill='%23fff6e3'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>Remigio</h1>
+  <span id="round"></span>
+  <button id="btn-rules" type="button">Reglas</button>
+  <button id="btn-new" type="button" aria-label="Nueva partida">Nueva<span class="long"> partida</span></button>
+</header>
+
+<main>
+  <section id="rivals" aria-label="Rivales"></section>
+  <section id="table" aria-label="Mesa">
+    <div id="piles"></div>
+    <div id="melds" aria-label="Combinaciones en la mesa"></div>
+  </section>
+  <section id="mine" aria-label="Tu mano">
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="hand"></div>
+    <div id="actions">
+      <button id="btn-meld" type="button" class="main">Bajar</button>
+      <button id="btn-discard" type="button" class="main">Descartar</button>
+      <button id="btn-undo" type="button">Deshacer</button>
+      <button id="btn-hint" type="button">Pista</button>
+      <button id="btn-sort" type="button">Ordenar</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg-end" aria-labelledby="end-title">
+  <h2 id="end-title"></h2>
+  <p id="end-text"></p>
+  <div id="end-rows"></div>
+  <button id="btn-next" type="button" class="main"></button>
+</dialog>
+
+<dialog id="dlg-new" aria-labelledby="new-title">
+  <form id="form-new">
+    <h2 id="new-title">Nueva partida</h2>
+    <fieldset><legend>Rivales</legend>
+      <label><input type="radio" name="rivals" id="riv-1" value="1"><span>1</span></label>
+      <label><input type="radio" name="rivals" id="riv-2" value="2"><span>2</span></label>
+      <label><input type="radio" name="rivals" id="riv-3" value="3"><span>3</span></label>
+    </fieldset>
+    <fieldset><legend>Nivel</legend>
+      <label><input type="radio" name="level" id="lev-easy" value="easy"><span>Fácil</span></label>
+      <label><input type="radio" name="level" id="lev-hard" value="hard"><span>Difícil</span></label>
+    </fieldset>
+    <fieldset><legend>Puntos para abrir</legend>
+      <label><input type="radio" name="min" id="min-0" value="0"><span>Libre</span></label>
+      <label><input type="radio" name="min" id="min-30" value="30"><span>30</span></label>
+      <label><input type="radio" name="min" id="min-51" value="51"><span>51</span></label>
+    </fieldset>
+    <fieldset><legend>La partida acaba a los</legend>
+      <label><input type="radio" name="limit" id="lim-100" value="100"><span>100</span></label>
+      <label><input type="radio" name="limit" id="lim-200" value="200"><span>200</span></label>
+      <label><input type="radio" name="limit" id="lim-300" value="300"><span>300</span></label>
+    </fieldset>
+    <p>Empezar borra la partida en curso.</p>
+    <div class="row"><button type="button" data-close>Cancelar</button><button type="submit" class="main">Repartir</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-rules" aria-labelledby="rules-title">
+  <h2 id="rules-title">Cómo se juega</h2>
+  <p>Gana la ronda quien se queda antes sin cartas. Se juega con dos barajas francesas y cuatro comodines, diez cartas por jugador.</p>
+  <h3>Tu turno</h3>
+  <ul>
+    <li><b>Roba</b> una carta del mazo o la última del descarte. Si coges la del descarte, no puedes soltarla en ese mismo turno.</li>
+    <li><b>Baja</b> combinaciones, si quieres. Puedes marcar varias a la vez. Después de bajar, también puedes añadir cartas a cualquier combinación de la mesa.</li>
+    <li><b>Descarta</b> una carta para terminar.</li>
+  </ul>
+  <h3>Combinaciones</h3>
+  <ul>
+    <li><b>Trío:</b> tres o cuatro cartas del mismo número y distinto palo.</li>
+    <li><b>Escalera:</b> tres o más cartas seguidas del mismo palo. El as va antes del 2 o después del rey, pero no enlaza los dos.</li>
+    <li><b>Comodín:</b> vale por cualquier carta, uno por combinación. Si tienes la carta que representa, añádela y el comodín pasa a tu mano.</li>
+  </ul>
+  <h3>Puntos</h3>
+  <ul>
+    <li>Quien cierra suma 0. Los demás suman lo que tengan en la mano: figuras 10, as 11, comodín 25 y el resto su número.</li>
+    <li>Cerrar sin haber bajado nada en turnos anteriores es <b>remigio</b>: los demás pagan el doble.</li>
+    <li>Cuando alguien llega al límite, gana la partida quien tenga menos puntos.</li>
+  </ul>
+  <h3>Controles</h3>
+  <p>Toca cartas para marcarlas y luego toca una combinación, el descarte o un botón. También puedes arrastrarlas, incluso para reordenar tu mano.</p>
+  <div class="row"><button type="button" class="main" data-close>Entendido</button></div>
+</dialog>
+
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
