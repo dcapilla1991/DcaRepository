@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 640px)');
 
+  let net = null; // partida entre dos móviles: { code, token, v, live, online, ready, es }
   let s, undo = [], sel = new Set(), note = null, sortBy = 0, timer = 0;
 
   /* ---------- Preferencias y estadísticas (se guardan aparte de la partida) ---------- */
@@ -68,11 +69,9 @@
     'M16 29C8 22 3 17 3 11a6.5 6.5 0 0 1 13-2 6.5 6.5 0 0 1 13 2c0 6-5 11-13 18z',
     'M16 2a6.5 6.5 0 0 1 5.5 10A6.5 6.5 0 1 1 18 22.5L20 30h-8l2-7.5A6.5 6.5 0 1 1 10.5 12 6.5 6.5 0 0 1 16 2z',
     'M16 2l11 14-11 14L5 16z'];
-  const SUITS = ['picas', 'corazones', 'tréboles', 'diamantes'];
   const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-  const WORD = { 1: 'as', 11: 'jota', 12: 'reina', 13: 'rey' };
   const pip = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="${SUIT[n]}"/></svg>`;
-  const nameOf = c => (R.isJoker(c) ? 'comodín' : `${WORD[c.r] || c.r} de ${SUITS[c.s]}`);
+  const { nameOf } = R;
 
   const HATS = {
     11: '<path d="M14 24q17-15 34 0l-2 7H16z" fill="#1c4fa8"/><path d="M45 23q10-9 5-19-9 6-11 17z" fill="#ffc53d"/>',
@@ -102,11 +101,11 @@
   const plain = c => `<span class="${cls(c)}" data-c="${c.id}">${face(c)}</span>`;
 
   const SKIN = ['', '#f2b98c', '#d99a6c', '#f5c7a0'];
-  const portrait = i => `<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="23" fill="${['', '#1c4fa8', '#ffc53d', '#e8647a'][i]}"/>
+  const portrait = (i, name) => (i === 0 ? `<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="23" fill="#ffc53d"/><text x="23" y="32" text-anchor="middle" font-family="Abril Fatface,Georgia,serif" font-size="26" fill="#241017">${[...name][0].toUpperCase()}</text></svg>` : `<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="23" fill="${['', '#1c4fa8', '#ffc53d', '#e8647a'][i]}"/>
     ${['', '<path d="M10 40V20q0-14 13-14t13 14v20z" fill="#2a1410"/>', '', '<path d="M7 27Q3 6 23 5t16 22q-4 9-9 7H16q-6 2-9-7z" fill="#b5531c"/>'][i]}
     <path d="M9 46q1-12 14-12t14 12z" fill="${['', '#c8142f', '#4a0819', '#fff6e3'][i]}"/><path d="M15 17h16v9q0 10-8 10t-8-10z" fill="${SKIN[i]}"/>
     ${['', '<path d="M14 20q1-9 9-9t9 9q-8 1-10-4-3 4-8 4z" fill="#2a1410"/><circle cx="33" cy="13" r="4" fill="#c8142f"/>', '<path d="M12 17q11-14 22 0l3 2H11z" fill="#4a4a55"/><path d="M17 28q6-4 12 0-6 3-12 0z" fill="#5b4a42"/>', '<path d="M14 21q1-11 9-11t9 11q-9-6-18 0z" fill="#b5531c"/>'][i]}
-    <circle cx="20" cy="23" r="1.4" fill="#241017"/><circle cx="26" cy="23" r="1.4" fill="#241017"/>${i === 2 ? '' : '<path d="M20 30q3 2.5 6 0" stroke="#241017" stroke-width="1.5" fill="none"/>'}</svg>`;
+    <circle cx="20" cy="23" r="1.4" fill="#241017"/><circle cx="26" cy="23" r="1.4" fill="#241017"/>${i === 2 ? '' : '<path d="M20 30q3 2.5 6 0" stroke="#241017" stroke-width="1.5" fill="none"/>'}</svg>`);
 
   /* ---------- Pintado ---------- */
   const mine = () => s.players[ME].hand;
@@ -115,7 +114,7 @@
 
   function prompt() {
     if (s.phase === 'roundEnd' || s.phase === 'gameEnd') return 'Fin de la ronda.';
-    if (s.turn !== ME) return `Juega ${s.players[s.turn].name}…`;
+    if (s.turn !== ME) return net?.live && !net.online[s.turn] ? `${s.players[s.turn].name} se ha desconectado. Esperando a que vuelva…` : `Juega ${s.players[s.turn].name}…`;
     if (s.phase === 'draw') return 'Tu turno: roba del mazo o del descarte.';
     if (!s.players[ME].openedAt && s.opts.min) return `Baja al menos ${s.opts.min} puntos para abrir, o descarta.`;
     return 'Baja combinaciones o descarta una carta.';
@@ -129,7 +128,7 @@
 
     $('round').innerHTML = `<span>Ronda ${s.round}</span><b class="sep"> · </b><span>Tú: ${s.players[ME].total} de ${s.opts.limit}</span>`;
     $('rivals').className = s.players.length > 3 ? 'many' : '';
-    $('rivals').innerHTML = s.players.slice(1).map((p, i) => `<div class="rival ${s.turn === i + 1 ? 'on' : ''}" data-seat="${i + 1}">${portrait(i + 1)}
+    $('rivals').innerHTML = s.players.slice(1).map((p, i) => `<div class="rival ${s.turn === i + 1 ? 'on' : ''}" data-seat="${i + 1}">${portrait(p.face ?? i + 1, p.name)}
       <b>${p.name}</b><span class="fan" aria-hidden="true">${'<i></i>'.repeat(p.hand.length)}</span><span class="pt">${p.total} pts</span>
       <span class="last"><span class="pts">${p.hand.length} ${p.hand.length === 1 ? 'carta' : 'cartas'}<span class="tot"> · ${p.total} pts</span></span><span class="move">${p.last ? `<b class="sep"> · </b>${p.last}` : ''}</span></span></div>`).join('');
 
@@ -176,29 +175,22 @@
 
   /* ---------- Partida ---------- */
   const pack = () => ({ s, undo, sortBy });
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* sin almacenamiento se juega igual */ } }
+  function save() { if (!net?.live) try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* sin almacenamiento se juega igual */ } }
   const say = (text, bad) => { note = text ? { text, bad } : null; };
 
-  function describe(a, before, top) {
-    const c = id => nameOf(before.find(x => x.id === id));
-    if (a.t === 'draw') return a.from === 'stock' ? 'roba del mazo' : `coge ${nameOf(top)} del descarte`;
-    if (a.t === 'meld') return `baja ${a.ids.map(c).join(', ')}`;
-    if (a.t === 'lay' && s.players[a.seat].hand.length === before.length) return `cambia ${c(a.id)} por un comodín`;
-    return `${a.t === 'lay' ? 'añade' : 'suelta'} ${c(a.id)}`;
-  }
+  const ended = () => s.phase === 'roundEnd' || s.phase === 'gameEnd';
 
+  /* Hace una jugada. Contra la máquina se aplica aquí; entre dos móviles la decide el servidor. */
   function act(a) {
-    const seat = s.turn, player = s.players[seat], before = player.hand, top = s.discard[s.discard.length - 1], ended = p => p === 'roundEnd' || p === 'gameEnd', turnNo = s.turnNo, copy = JSON.stringify(s);
-    try { R.apply(s, a); } catch (e) { play('error'); say(e.message, true); render(); return false; }
+    if (net?.live) return send(a);
+    const seat = s.turn, copy = JSON.stringify(s);
+    try { R.play(s, a); } catch (e) { play('error'); say(e.message, true); render(); return false; }
     lastSeat = seat || 1;
-    const text = describe({ ...a, seat }, before, top);
-    player.last = a.t === 'meld' ? `baja ${a.ids.length} cartas` : text;
-    (s.log ||= []).push({ n: turnNo, seat, text });
-    if (ended(s.phase)) { record(); play(s.result.winner === ME ? 'win' : 'lose'); }
-    else { play(a.t); if (seat !== ME && s.turn === ME) play('turn'); }
     if (seat === ME) undo = a.t === 'meld' || a.t === 'lay' ? [...undo, copy] : [];
     sel.clear();
     say('');
+    if (ended()) { record(); play(s.result.winner === ME ? 'win' : 'lose'); }
+    else { play(a.t); if (seat !== ME && s.turn === ME) play('turn'); }
     settle();
     return true;
   }
@@ -206,7 +198,7 @@
   function settle() {
     clearTimeout(timer);
     if (s.phase === 'roundEnd' || s.phase === 'gameEnd') { undo = []; timer = setTimeout(showEnd, 700); }
-    else if (s.turn !== ME) timer = setTimeout(rivalPlays, DELAY[prefs.speed]);
+    else if (s.turn !== ME && !net?.live) timer = setTimeout(rivalPlays, DELAY[prefs.speed]);
     save();
     render();
   }
@@ -237,8 +229,11 @@
       (over ? 'Gana quien menos puntos suma.' : winner < 0 ? 'Se agotaron las cartas y cada uno suma su mano.' : `La partida acaba cuando alguien llega a ${s.opts.limit}.`);
     $('end-rows').innerHTML = s.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total).map(({ p, i }) =>
       `<div class="score"><b>${who(i)}</b><span>+${points[i]}</span><span class="big">${p.total}</span>${p.hand.length ? `<div class="cards">${p.hand.map(c => `<span class="${cls(c)}">${face(c)}</span>`).join('')}</div>` : ''}</div>`).join('');
-    $('btn-next').textContent = over ? 'Jugar otra partida' : 'Siguiente ronda';
-    if (!$('dlg-end').open) show('dlg-end');
+    const waits = net?.live && net.ready[ME];
+    $('btn-next').textContent = waits ? 'Esperando a la otra persona…' : over ? (net?.live ? 'Revancha' : 'Jugar otra partida') : 'Siguiente ronda';
+    $('btn-next').disabled = Boolean(waits);
+    $('btn-quit').hidden = !net?.live;
+    if (!$('dlg-end').open) show('dlg-end'); // ya puede estar abierto: solo cambia el botón
   }
 
   /* ---------- Acciones del jugador ---------- */
@@ -264,7 +259,7 @@
     }
     act({ t: 'discard', id });
   }
-  function layOn(meldId, ids) {
+  async function layOn(meldId, ids) {
     if (!canPlay()) return;
     if (!ids.length) return warn('Marca antes las cartas que quieres añadir.');
     // Se prueban en cualquier orden: con un 9 en la mesa, 10 y J entran aunque se marcaran al revés.
@@ -272,7 +267,7 @@
     while (left.length && moved && s.phase === 'play') {
       const meld = s.melds.find(m => m.id === meldId);
       const id = s.players[ME].openedAt ? left.find(x => R.fit(meld, mine().find(c => c.id === x))) : left[0];
-      moved = act({ t: 'lay', id: id ?? left[0], meld: meldId });
+      moved = await act({ t: 'lay', id: id ?? left[0], meld: meldId });
       left = left.filter(x => x !== id);
     }
   }
@@ -285,6 +280,7 @@
   $('btn-discard').onclick = () => discard();
   $('btn-undo').onclick = () => {
     if (!undo.length) return warn('No hay nada que deshacer en este turno.');
+    if (net?.live) return send({ t: 'undo' });
     s = JSON.parse(undo.pop());
     sel.clear(); say('');
     settle();
@@ -392,6 +388,7 @@
     showStats();
   };
   $('btn-new').onclick = () => {
+    if (net) return openOnline();
     for (const k of ['rivals', 'level', 'min', 'limit']) $('form-new').elements[k].value = s.opts[k];
     show('dlg-new');
   };
@@ -404,6 +401,7 @@
   };
   $('dlg-end').oncancel = e => e.preventDefault();
   $('btn-next').onclick = () => {
+    if (net?.live) return send({ t: 'ready' });
     $('dlg-end').close();
     if (s.phase === 'gameEnd') return start(s.opts);
     R.deal(s);
@@ -412,8 +410,197 @@
   };
   narrow.addEventListener('change', render);
 
+  /* ---------- Partida entre dos móviles ---------- */
+  const ROOM = 'remigio.sala';
+  const keep = value => { try { value ? localStorage.setItem(ROOM, JSON.stringify(value)) : localStorage.removeItem(ROOM); } catch { /* sin almacenamiento no se podrá volver tras recargar */ } };
+  const clean = name => String(name).replace(/[<>&"'`]/g, '') || 'Jugador';
+
+  async function call(path, body) {
+    let r, data;
+    try {
+      r = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      data = await r.json();
+    } catch { throw Object.assign(new Error('No hay conexión con el servidor. Inténtalo otra vez.'), { status: 0 }); }
+    if (!r.ok) throw Object.assign(new Error(data.error || 'Error del servidor.'), { status: r.status });
+    return data;
+  }
+
+  async function send(action) {
+    const room = net;
+    if (room.busy) return false;
+    room.busy = true;
+    try {
+      const { view } = await call(`api/rooms/${room.code}/act`, { token: room.token, action });
+      if (net !== room) return false;
+      sel.clear();
+      receive(view);
+      return true;
+    } catch (e) {
+      if (net === room) warn(e.message);
+      return false;
+    } finally { room.busy = false; }
+  }
+
+  function connect() {
+    const room = net;
+    room.es?.close();
+    room.es = new EventSource(`api/rooms/${room.code}/events?token=${encodeURIComponent(room.token)}`);
+    room.es.onopen = () => { room.lost = false; };
+    room.es.onmessage = e => {
+      if (net !== room) return;
+      const view = JSON.parse(e.data);
+      if (view.closed) return leave('La otra persona ha salido de la partida.');
+      receive(view);
+    };
+    room.es.onerror = async () => {
+      if (net !== room) return;
+      room.lost = true;
+      if (room.live) { say('Sin conexión. Reintentando…', true); render(); }
+      if (room.es.readyState !== EventSource.CLOSED) return; // el navegador reintenta solo
+      try { await call(`api/rooms/${room.code}/check`, { token: room.token }); } catch (err) {
+        if (net === room && err.status === 404) return leave('La partida ya no existe en el servidor.');
+      }
+      setTimeout(() => { if (net === room) connect(); }, 2500);
+    };
+  }
+  // Al volver de otra aplicación, el móvil puede haber cortado el canal sin avisar.
+  document.addEventListener('visibilitychange', () => { if (net && !document.hidden) connect(); });
+
+  function receive(view) {
+    if (view.v < net.v || view.waiting) return;
+    const first = !net.live, before = first ? null : s, same = view.v === net.v;
+    Object.assign(net, { v: view.v, live: true, online: view.online, ready: view.ready });
+    if (same && !first) { say(''); render(); return; }
+    clearTimeout(timer);
+    s = view.s;
+    for (const p of s.players) p.name = clean(p.name);
+    undo = view.canUndo ? [0] : [];
+    say('');
+    if (!before || before.round !== s.round || before.phase.endsWith('End') && !ended()) { sel.clear(); sortHand(); }
+    else { // se respeta el orden que cada cual da a su mano; lo nuevo, al final
+      const at = new Map(before.players[ME].hand.map((c, i) => [c.id, i]));
+      mine().sort((a, b) => (at.get(a.id) ?? 99) - (at.get(b.id) ?? 99));
+      sel = new Set(chosen().map(c => c.id));
+    }
+    const last = s.log[s.log.length - 1];
+    lastSeat = last?.seat || 1;
+    if (before) {
+      if (ended() && !before.phase.endsWith('End')) play(s.result.winner === ME ? 'win' : 'lose');
+      else if (!ended()) {
+        if (last && s.log.length > before.log.length) play(last.t);
+        if (s.turn === ME && before.turn !== ME) play('turn');
+      }
+    }
+    if (first) { $('dlg-online').close(); $('dlg-new').close(); $('dlg-menu').close(); $('dlg-end').close(); }
+    if (ended()) { if ($('dlg-end').open) showEnd(); else timer = setTimeout(showEnd, 700); }
+    else if ($('dlg-end').open) $('dlg-end').close();
+    render();
+  }
+
+  // Deja la sala y recupera la partida contra la máquina que estuviera guardada.
+  function leave(reason) {
+    const room = net;
+    net = null;
+    room.es?.close();
+    keep(null);
+    if (!reason) call(`api/rooms/${room.code}/leave`, { token: room.token }).catch(() => {});
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    if (room.live) { clearTimeout(timer); sel.clear(); say(''); bootSolo(); }
+    if (reason) { openOnline(); note2(reason); }
+  }
+
+  const note2 = text => { $('on-note').textContent = text; };
+  async function openOnline(code = '') {
+    note2('');
+    $('on-form').hidden = Boolean(net);
+    $('on-room').hidden = !net;
+    $('on-none').hidden = true;
+    if (net) {
+      $('online-title').textContent = net.live ? 'Partida en curso' : 'Esperando a la otra persona';
+      $('on-code').textContent = net.code;
+      $('on-invite').hidden = Boolean(net.live);
+      $('on-link').textContent = net.link;
+      if (!$('dlg-online').open) show('dlg-online');
+      return;
+    }
+    $('online-title').textContent = 'Jugar con otra persona';
+    $('on-name').value ||= prefs.name || '';
+    if (code) $('on-input').value = code;
+    $('on-create').hidden = Boolean(code);
+    if (!$('dlg-online').open) show('dlg-online');
+    try { if (!(await call('api/remigio')).remigio) throw 0; } catch {
+      if (net) return;
+      $('on-form').hidden = true;
+      $('on-none').hidden = false;
+    }
+  }
+
+  async function enter(path, body, isHost) {
+    const name = $('on-name').value.trim();
+    if (!name) { note2('Escribe tu nombre para que la otra persona te reconozca.'); $('on-name').focus(); return; }
+    prefs.name = name;
+    store('remigio.prefs', prefs);
+    note2('Conectando…');
+    try {
+      const { code, token, view } = await call(path, { name, ...body });
+      net = { code, token, v: 0, live: false };
+      if (isHost) net.link = await invite(code);
+      keep({ code, token, link: net.link });
+      history.replaceState(null, '', location.pathname + location.search);
+      connect();
+      if (view.waiting) openOnline(); else receive(view);
+    } catch (e) { note2(e.message); }
+  }
+  async function invite(code) {
+    let { origin } = location;
+    if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) { // «localhost» no sirve desde otro móvil
+      const { lan } = await call('api/remigio');
+      if (lan) origin = `${location.protocol}//${lan}${location.port ? ':' + location.port : ''}`;
+    }
+    return `${origin}${location.pathname}#sala-${code}`;
+  }
+
+  function resumeOnline() {
+    const code = location.hash.match(/^#sala-([A-Za-z]{5})$/)?.[1].toUpperCase();
+    const saved = load(ROOM, {});
+    if (saved.token && (!code || code === saved.code)) {
+      net = { ...saved, v: 0, live: false };
+      connect();
+      openOnline();
+    } else if (code) openOnline(code);
+  }
+  addEventListener('hashchange', () => { if (!net) resumeOnline(); });
+
+  for (const id of ['btn-online', 'btn-online-2']) $(id).onclick = () => { $('dlg-new').close(); $('dlg-menu').close(); openOnline(); };
+  $('on-form').onsubmit = e => {
+    e.preventDefault();
+    const code = $('on-input').value.trim().toUpperCase();
+    if (!/^[A-Z]{5}$/.test(code)) { note2('El código tiene cinco letras.'); $('on-input').focus(); return; }
+    enter(`api/rooms/${code}/join`, {});
+  };
+  $('btn-create').onclick = () => {
+    const f = new FormData($('on-form'));
+    enter('api/rooms', { bots: +f.get('bots'), min: +f.get('omin'), limit: +f.get('olimit') }, true);
+  };
+  $('btn-share').onclick = async () => {
+    try {
+      if (navigator.share) return await navigator.share({ title: 'Remigio', text: `Juega conmigo al Remigio. Código: ${net.code}`, url: net.link });
+      await navigator.clipboard.writeText(net.link);
+      note2('Enlace copiado.');
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+      getSelection().selectAllChildren($('on-link')); // sin https no hay portapapeles: queda marcado
+      note2(document.execCommand?.('copy') ? 'Enlace copiado.' : 'Mantén pulsado el enlace para copiarlo.');
+    }
+  };
+  for (const id of ['btn-leave', 'btn-quit']) $(id).onclick = () => leave();
+
   /* ---------- Arranque: se retoma la partida guardada ---------- */
   function boot(data) {
+    bootSolo(data);
+    resumeOnline();
+  }
+  function bootSolo(data) {
     try { data = data?.s ? data : JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
     if (data?.s?.players) {
       ({ s, undo = [], sortBy = 0 } = data);

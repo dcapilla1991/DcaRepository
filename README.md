@@ -1,15 +1,32 @@
 # Remigio
 
-Juego de cartas Remigio (rummy español) para el navegador, contra uno, dos o tres rivales automáticos.
-HTML, CSS y JavaScript sin dependencias ni compilación.
+Juego de cartas Remigio (rummy español) para el navegador: contra uno, dos o tres rivales automáticos,
+o entre dos personas, cada una en su móvil. HTML, CSS y JavaScript sin dependencias ni compilación.
 
 ## Jugar
 
-Abre `index.html` en el navegador, o sirve la carpeta con `npm start` y entra en <http://localhost:8080>.
+Abre `index.html` en el navegador, o arranca el servidor con `npm start` (Node 18 o posterior) y entra en <http://localhost:8080>.
 La partida, las preferencias y las estadísticas se guardan solas en el navegador.
 
 En el menú se eligen la velocidad de los rivales y el sonido, y se consultan las reglas y las estadísticas.
 El botón «Jugadas» muestra lo que ha hecho cada jugador en la ronda.
+
+## Dos personas en dos móviles
+
+Hace falta el servidor incluido (`server.js`). Una persona pulsa «Nueva» → «Jugar con otra persona» → «Crear partida»
+y envía el enlace o el código de cinco letras; la otra entra y la partida empieza. Se pueden añadir uno o dos rivales automáticos.
+
+**En la misma wifi.** En un ordenador, ejecuta `npm start` y abre en los dos móviles la dirección que muestra
+(`http://192.168.x.x:8080`). Si no carga, permite Node en el cortafuegos; algunas wifis de invitados aíslan los equipos.
+
+**A distancia.** Sube el repositorio a un servicio que ejecute Node, como un «web service»:
+
+- Compilación: ninguna. Arranque: `npm start`. El puerto se toma de la variable `PORT`.
+- Una sola instancia: las partidas están en memoria y se pierden si el servidor se reinicia o se suspende.
+- Con HTTPS, que suelen dar estos servicios.
+
+Cualquiera que tenga la dirección puede crear partidas; para entrar en una hace falta su código. No hay cuentas ni base de datos.
+El servidor valida las jugadas y no envía a nadie las cartas ajenas. Si alguien pierde la conexión o recarga, vuelve a su sitio.
 
 ## Reglas
 
@@ -29,4 +46,5 @@ Se pueden elegir rivales, nivel, puntos mínimos para abrir (libre, 30 o 51) y l
 | `js/engine.js` | Reglas y estado, sin DOM |
 | `js/ai.js` | Rival automático; solo usa su mano y lo visible en la mesa |
 | `js/ui.js` | Interfaz |
-| `tests/` | Pruebas del motor y partidas completas simuladas (`npm test`) |
+| `server.js` | Web y partidas entre dos móviles (HTTP y Server-Sent Events) |
+| `tests/` | Pruebas del motor y del servidor, con partidas completas simuladas (`npm test`) |

@@ -7,8 +7,8 @@ h1,h2,.idx,.big{font-family:'Abril Fatface',Georgia,serif;font-weight:400}
 button{font:700 16px/1 Figtree,system-ui,sans-serif;color:inherit;cursor:pointer;min-height:44px;border:0;border-radius:10px;padding:0 16px;background:var(--deep)}
 button:hover{background:#390512}
 button.main{background:var(--gold);color:var(--ink)}
-button.main:hover{background:#ffd672}
-button.off{background:#ffffff1f;color:var(--soft)}
+button.main:not(.off):hover{background:#ffd672}
+button.off,button.off:hover{background:#ffffff1f;color:var(--soft)}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 
 header{display:flex;align-items:center;gap:10px;padding:8px max(16px,2.5vw);background:var(--deep)}
@@ -96,6 +96,19 @@ fieldset :focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
 .score .big{font-size:26px;line-height:1;min-width:2.2ch;text-align:right}
 .score .cards{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 .score .cards .card{width:38px}
+[hidden]{display:none!important}
+button:disabled{opacity:.6;cursor:default}
+.wide{width:100%;margin:8px 0}
+.field{display:block;font-weight:700;margin:12px 0 6px}
+input[type=text]{width:100%;min-height:48px;padding:0 14px;border:2px solid #cdb48d;border-radius:10px;background:#fff;color:var(--ink);font:500 17px Figtree,system-ui,sans-serif}
+.join{display:flex;gap:8px}
+.join button{flex:none}
+#on-input{text-transform:uppercase;letter-spacing:.14em}
+#on-input::placeholder{text-transform:none;letter-spacing:0}
+#on-code{font:400 52px/1.1 'Abril Fatface',Georgia,serif;letter-spacing:.08em;color:var(--felt)}
+#on-link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+#on-note{font-weight:700;margin:12px 0 0}
+#on-note:empty{display:none}
 #log{list-style:none;margin:0;padding:0}
 #log li{margin:0;padding:8px 0;border-top:1px solid #d9c5a5}
 #log .me{color:#8a1030}
