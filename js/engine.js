@@ -7,7 +7,11 @@
   const DEFAULTS = { rivals: 2, min: 0, limit: 100, level: 'easy' };
   const NAMES = ['Tú', 'Carmen', 'Paco', 'Lola'];
 
+  const SUITS = ['picas', 'corazones', 'tréboles', 'diamantes'];
+  const WORD = { 1: 'as', 11: 'jota', 12: 'reina', 13: 'rey' };
+
   const isJoker = c => c.r === 0;
+  const nameOf = c => (isJoker(c) ? 'comodín' : `${WORD[c.r] || c.r} de ${SUITS[c.s]}`);
   const rankPts = r => (r === 1 || r === 14 ? 11 : Math.min(r, 10));
   const handPts = c => (isJoker(c) ? 25 : rankPts(c.r));
   const sum = (list, f) => list.reduce((t, x) => t + f(x), 0);
@@ -111,7 +115,7 @@
   function newGame(opts = {}, rnd = Math.random) {
     opts = { ...DEFAULTS, ...opts };
     const s = {
-      opts, round: 0, starter: Math.floor(rnd() * (opts.rivals + 1)),
+      opts, round: 0, history: [], starter: Math.floor(rnd() * (opts.rivals + 1)),
       players: NAMES.slice(0, opts.rivals + 1).map(name => ({ name, total: 0 })),
     };
     return deal(s, rnd);
@@ -132,6 +136,7 @@
     s.locked = null;  // carta cogida del descarte este turno
     s.drawn = null;
     s.result = null;
+    s.log = [];       // jugadas de la ronda, para la interfaz
     return s;
   }
 
@@ -141,6 +146,7 @@
     const points = s.players.map((p, i) => (i === winner ? 0 : sum(p.hand, handPts) * (remigio ? 2 : 1)));
     s.players.forEach((p, i) => { p.total += points[i]; });
     s.result = { winner, remigio, points };
+    (s.history ||= []).push({ round: s.round, points });
     s.phase = 'roundEnd';
     if (s.players.some(p => p.total >= s.opts.limit)) {
       const low = Math.min(...s.players.map(p => p.total));
@@ -177,6 +183,7 @@
     if (s.phase !== 'play') fail(s.phase === 'draw' ? 'Primero roba una carta.' : 'La ronda ha terminado.');
 
     if (a.t === 'meld') {
+      if (new Set(a.ids).size !== a.ids.length) fail('Hay cartas repetidas.');
       const cards = a.ids.map(take);
       const plan = cards.length > 2 && solver(cards, 'pts').exact();
       if (!plan) fail('Esas cartas no forman tríos ni escaleras.');
@@ -213,7 +220,21 @@
     return s;
   }
 
-  const api = { HAND, DEFAULTS, isJoker, handPts, makeDeck, shuffle, analyze, solver, fit, newGame, deal, apply };
+  /* Como apply, pero además anota la jugada en palabras para que la vean todos. */
+  function play(s, a, rnd) {
+    const seat = s.turn, n = s.turnNo, p = s.players[seat], before = p.hand, top = s.discard[s.discard.length - 1];
+    apply(s, a, rnd);
+    const c = id => nameOf(before.find(x => x.id === id));
+    const text = a.t === 'draw' ? (a.from === 'discard' ? `coge ${nameOf(top)} del descarte` : 'roba del mazo')
+      : a.t === 'meld' ? `baja ${a.ids.map(c).join(', ')}`
+        : a.t === 'discard' ? `suelta ${c(a.id)}`
+          : p.hand.length === before.length ? `cambia ${c(a.id)} por un comodín` : `añade ${c(a.id)}`;
+    p.last = a.t === 'meld' ? `baja ${a.ids.length} cartas` : text;
+    (s.log ||= []).push({ n, seat, t: a.t, text });
+    return s;
+  }
+
+  const api = { HAND, DEFAULTS, isJoker, handPts, nameOf, makeDeck, shuffle, analyze, solver, fit, newGame, deal, apply, play };
   root.Remigio = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

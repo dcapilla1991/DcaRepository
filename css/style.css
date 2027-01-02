@@ -7,8 +7,8 @@ h1,h2,.idx,.big{font-family:'Abril Fatface',Georgia,serif;font-weight:400}
 button{font:700 16px/1 Figtree,system-ui,sans-serif;color:inherit;cursor:pointer;min-height:44px;border:0;border-radius:10px;padding:0 16px;background:var(--deep)}
 button:hover{background:#390512}
 button.main{background:var(--gold);color:var(--ink)}
-button.main:hover{background:#ffd672}
-button.off{background:#ffffff1f;color:var(--soft)}
+button.main:not(.off):hover{background:#ffd672}
+button.off,button.off:hover{background:#ffffff1f;color:var(--soft)}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 
 header{display:flex;align-items:center;gap:10px;padding:8px max(16px,2.5vw);background:var(--deep)}
@@ -84,7 +84,7 @@ dialog li{margin-bottom:6px}
 dialog button{background:#ecdcc4}
 dialog button:hover{background:#e0cba9}
 dialog :focus-visible{outline-color:var(--blue)}
-.row{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:18px}
 fieldset{display:flex;flex-wrap:wrap;gap:8px;border:0;margin:0 0 14px;padding:0}
 legend{font-weight:700;margin-bottom:6px}
 fieldset label{flex:1;position:relative;cursor:pointer}
@@ -96,10 +96,35 @@ fieldset :focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
 .score .big{font-size:26px;line-height:1;min-width:2.2ch;text-align:right}
 .score .cards{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 .score .cards .card{width:38px}
+[hidden]{display:none!important}
+button:disabled{opacity:.6;cursor:default}
+.wide{width:100%;margin:8px 0}
+.field{display:block;font-weight:700;margin:12px 0 6px}
+input[type=text]{width:100%;min-height:48px;padding:0 14px;border:2px solid #cdb48d;border-radius:10px;background:#fff;color:var(--ink);font:500 17px Figtree,system-ui,sans-serif}
+.join{display:flex;gap:8px}
+.join button{flex:none}
+#on-input{text-transform:uppercase;letter-spacing:.14em}
+#on-input::placeholder{text-transform:none;letter-spacing:0}
+#on-code{font:400 52px/1.1 'Abril Fatface',Georgia,serif;letter-spacing:.08em;color:var(--felt)}
+#on-link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+#on-note{font-weight:700;margin:12px 0 0}
+#on-note:empty{display:none}
+#log{list-style:none;margin:0;padding:0}
+#log li{margin:0;padding:8px 0;border-top:1px solid #d9c5a5}
+#log .me{color:#8a1030}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px;margin:14px 0}
+#stats b{display:block;font:400 34px/1 'Abril Fatface',Georgia,serif;color:var(--felt)}
+#stats span{font-size:14px;line-height:1.25;display:block}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 4px;text-align:right;border-top:1px solid #d9c5a5}
+th:first-child,td:first-child{text-align:left}
+thead th{border:0}
+tfoot td{font-weight:700;border-top:2px solid var(--felt)}
+dialog .small{font-size:14px;margin:14px 0 0}
 #btn-next{width:100%;margin-top:12px}
 
 @media(max-width:640px){
-  :root{--w:clamp(50px,min(17.5vw,9.6vh),76px)}
+  :root{--w:clamp(50px,min(17.5vw,9vh),76px)}
   header{gap:2px}header button{font-size:15px;padding:0 8px}
   h1{font-size:23px}
   #round{margin-left:4px;font-size:13px;line-height:1.2}
@@ -114,7 +139,7 @@ fieldset :focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
   .rival .pts{font-size:13px}
   .rival .fan{display:none}
   .many .rival .pt{grid-column:1/-1;grid-row:3;font-size:13px}.many .rival .move{display:none}
-  #table{padding:12px;gap:12px;min-height:190px}
+  #table{padding:12px;gap:12px;min-height:182px}
   main{padding-block:8px 10px;gap:6px}
   #hand{padding-top:10px}.fila .card.sel{translate:0 -10px}
   #piles .pile{width:56px}
