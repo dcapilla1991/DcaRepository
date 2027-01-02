@@ -13,7 +13,7 @@
 <header>
   <h1>Remigio</h1>
   <span id="round"></span>
-  <button id="btn-rules" type="button">Reglas</button>
+  <button id="btn-menu" type="button">Menú</button>
   <button id="btn-new" type="button" aria-label="Nueva partida">Nueva<span class="long"> partida</span></button>
 </header>
 
@@ -32,6 +32,7 @@
       <button id="btn-undo" type="button">Deshacer</button>
       <button id="btn-hint" type="button">Pista</button>
       <button id="btn-sort" type="button">Ordenar</button>
+      <button id="btn-log" type="button">Jugadas</button>
     </div>
   </section>
 </main>
@@ -41,11 +42,14 @@
   <p id="end-text"></p>
   <div id="end-rows"></div>
   <button id="btn-next" type="button" class="main"></button>
+  <button id="btn-quit" type="button" class="wide" hidden>Salir de la partida</button>
 </dialog>
 
 <dialog id="dlg-new" aria-labelledby="new-title">
   <form id="form-new">
     <h2 id="new-title">Nueva partida</h2>
+    <button type="button" id="btn-online" class="wide">Jugar con otras personas</button>
+    <p>O contra la máquina:</p>
     <fieldset><legend>Rivales</legend>
       <label><input type="radio" name="rivals" id="riv-1" value="1"><span>1</span></label>
       <label><input type="radio" name="rivals" id="riv-2" value="2"><span>2</span></label>
@@ -68,6 +72,88 @@
     <p>Empezar borra la partida en curso.</p>
     <div class="row"><button type="button" data-close>Cancelar</button><button type="submit" class="main">Repartir</button></div>
   </form>
+</dialog>
+
+<dialog id="dlg-menu" aria-labelledby="menu-title">
+  <h2 id="menu-title">Menú</h2>
+  <form id="form-prefs">
+    <fieldset><legend>Velocidad de los rivales</legend>
+      <label><input type="radio" name="speed" id="sp-slow" value="slow"><span>Lenta</span></label>
+      <label><input type="radio" name="speed" id="sp-normal" value="normal"><span>Normal</span></label>
+      <label><input type="radio" name="speed" id="sp-fast" value="fast"><span>Rápida</span></label>
+    </fieldset>
+    <fieldset><legend>Sonido</legend>
+      <label><input type="radio" name="sound" id="snd-on" value="on"><span>Activado</span></label>
+      <label><input type="radio" name="sound" id="snd-off" value="off"><span>Silencio</span></label>
+    </fieldset>
+  </form>
+  <div class="row"><button type="button" id="btn-online-2">Jugar con otras personas</button><button type="button" id="btn-rules">Reglas</button><button type="button" id="btn-stats">Estadísticas</button><button type="button" class="main" data-close>Volver</button></div>
+</dialog>
+
+<dialog id="dlg-online" aria-labelledby="online-title">
+  <h2 id="online-title">Jugar con otras personas</h2>
+  <form id="on-form">
+    <label class="field" for="on-name">Tu nombre</label>
+    <input type="text" id="on-name" maxlength="14" autocomplete="nickname">
+    <label class="field" for="on-input">Código de la partida</label>
+    <div class="join"><input type="text" id="on-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 letras"><button type="submit" class="main">Entrar</button></div>
+    <div id="on-create">
+      <h3>Si no tienes código, crea la partida</h3>
+      <fieldset><legend>Rivales automáticos, además</legend>
+        <label><input type="radio" name="bots" id="bot-0" value="0" checked><span>Ninguno</span></label>
+        <label><input type="radio" name="bots" id="bot-1" value="1"><span>1</span></label>
+        <label><input type="radio" name="bots" id="bot-2" value="2"><span>2</span></label>
+      </fieldset>
+      <fieldset><legend>Nivel de los automáticos</legend>
+        <label><input type="radio" name="olevel" id="olev-easy" value="easy" checked><span>Fácil</span></label>
+        <label><input type="radio" name="olevel" id="olev-hard" value="hard"><span>Difícil</span></label>
+      </fieldset>
+      <fieldset><legend>Puntos para abrir</legend>
+        <label><input type="radio" name="omin" id="omin-0" value="0" checked><span>Libre</span></label>
+        <label><input type="radio" name="omin" id="omin-30" value="30"><span>30</span></label>
+        <label><input type="radio" name="omin" id="omin-51" value="51"><span>51</span></label>
+      </fieldset>
+      <fieldset><legend>La partida acaba a los</legend>
+        <label><input type="radio" name="olimit" id="olim-100" value="100" checked><span>100</span></label>
+        <label><input type="radio" name="olimit" id="olim-200" value="200"><span>200</span></label>
+        <label><input type="radio" name="olimit" id="olim-300" value="300"><span>300</span></label>
+      </fieldset>
+      <button type="button" id="btn-create" class="main wide">Crear partida</button>
+    </div>
+  </form>
+  <div id="on-room" hidden>
+    <p>Código de la partida</p>
+    <p id="on-code"></p>
+    <div id="on-invite">
+      <p>Envía el enlace o el código a quien quiera jugar. Caben cuatro jugadores, contando los automáticos.</p>
+      <p id="on-link"></p>
+      <button type="button" id="btn-share" class="main wide">Enviar o copiar enlace</button>
+      <h3>Ya están</h3>
+      <ul id="on-people"></ul>
+      <p id="on-wait"></p>
+      <button type="button" id="btn-start" class="main wide">Empezar</button>
+    </div>
+    <button type="button" id="btn-leave" class="wide">Salir de la partida</button>
+  </div>
+  <p id="on-none" hidden>Para jugar en varios móviles hace falta el servidor del juego, y esta copia no lo tiene. Está en el repositorio: arráncalo con «npm start» y abre la dirección que aparece.</p>
+  <p id="on-note" role="status"></p>
+  <div class="row"><button type="button" data-close>Cerrar</button></div>
+</dialog>
+
+<dialog id="dlg-log" aria-labelledby="log-title">
+  <h2 id="log-title">Jugadas de la ronda</h2>
+  <p>La más reciente, arriba.</p>
+  <ol id="log"></ol>
+  <div class="row"><button type="button" class="main" data-close>Volver</button></div>
+</dialog>
+
+<dialog id="dlg-stats" aria-labelledby="stats-title">
+  <h2 id="stats-title">Estadísticas</h2>
+  <div id="stats"></div>
+  <h3>Marcador de esta partida</h3>
+  <div id="history"></div>
+  <p class="small">Cuentan las partidas terminadas contra la máquina. Se guardan solo en este navegador.</p>
+  <div class="row"><button type="button" id="btn-reset">Borrar estadísticas</button><button type="button" class="main" data-close>Volver</button></div>
 </dialog>
 
 <dialog id="dlg-rules" aria-labelledby="rules-title">

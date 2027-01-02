@@ -98,6 +98,7 @@ test('cerrar puntúa las manos; hacerlo de golpe es remigio y dobla', () => {
     R.apply(s, { t: 'discard', id: ids(s, 0)[0] });
     assert.equal(s.result.remigio, !opened);
     assert.deepEqual(s.result.points, [0, opened ? 50 : 100]);
+    assert.deepEqual(s.history, [{ round: 1, points: s.result.points }]);
   }
 });
 
@@ -105,14 +106,38 @@ test('la IA completa partidas legales sin perder cartas', () => {
   for (const level of ['easy', 'hard']) for (const min of [0, 30, 51]) for (const rivals of [1, 2, 3]) for (let seed = 0; seed < 4; seed++) {
     const rnd = rng(seed * 97 + rivals), s = R.newGame({ level, min, rivals }, rnd);
     let steps = 0;
-    while (s.phase !== 'gameEnd') {
+    while (s.phase !== 'gameEnd') { // cada ronda deja una fila en el marcador
       if (s.phase === 'roundEnd') R.deal(s, rnd);
-      R.apply(s, AI.think(s), rnd);
+      R.apply(s, AI.think(s, rnd), rnd);
       const all = [...s.stock, ...s.discard, ...s.players.flatMap(p => p.hand), ...s.melds.flatMap(m => m.cards)];
       assert.equal(new Set(all.map(c => c.id)).size, 108);
       assert.equal(all.length, 108);
       assert.ok(s.melds.every(m => R.analyze(m.cards)));
       assert.ok(++steps < 20000, 'partida interminable');
     }
+    s.players.forEach((p, i) => assert.equal(p.total, s.history.reduce((t, h) => t + h.points[i], 0)));
+    assert.equal(s.history.length, s.round);
   }
+});
+
+test('en fácil el rival se despista; en difícil baja siempre que puede', () => {
+  const play = (level, roll) => {
+    const s = table('7S 7H 7D 2C KH', { opened: false });
+    s.opts.level = level;
+    return AI.think(s, () => roll).t;
+  };
+  assert.equal(play('easy', 0), 'discard');
+  assert.equal(play('easy', 0.99), 'meld');
+  assert.equal(play('hard', 0), 'meld');
+});
+
+test('el nivel fácil gana menos rondas que el difícil', () => {
+  const rnd = rng(7), wins = [0, 0];
+  for (let i = 0; i < 200; i++) {
+    const s = R.newGame({ rivals: 1 }, rnd);
+    while (s.phase === 'draw' || s.phase === 'play')
+      R.apply(s, AI.think({ ...s, opts: { ...s.opts, level: s.turn ? 'easy' : 'hard' } }, rnd), rnd);
+    if (s.result.winner >= 0) wins[s.result.winner]++;
+  }
+  assert.ok(wins[0] > wins[1] * 1.5, `difícil ${wins[0]}, fácil ${wins[1]}`);
 });

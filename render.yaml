@@ -1,0 +1,10 @@
+# Despliegue en Render: https://render.com/deploy?repo=<dirección del repositorio>
+services:
+  - type: web
+    name: remigio
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/remigio
