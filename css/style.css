@@ -147,3 +147,4 @@ dialog .small{font-size:14px;margin:14px 0 0}
   #actions button{flex:1 1 30%;padding:0 4px;font-size:15px;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#on-people{margin:0 0 12px;padding-left:20px;font-weight:700}

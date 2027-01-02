@@ -15,7 +15,7 @@ const FILES = {
   ...Object.fromEntries(['engine', 'ai', 'ui'].map(f => [`/js/${f}.js`, [`js/${f}.js`, 'text/javascript']])),
 };
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // sin I, L ni O, que se confunden
-const HUMANS = 2, MAX_ROOMS = 500, HOUR = 3600e3;
+const SEATS = 4, MAX_ROOMS = 500, HOUR = 3600e3;
 const BOTS = [{ name: 'Paco', face: 2 }, { name: 'Lola', face: 3 }];
 const rnd = () => crypto.randomInt(2 ** 32) / 2 ** 32;
 
@@ -28,14 +28,20 @@ const oneOf = (v, list, base) => (list.includes(v) ? v : base);
 /* Lo que ve un jugador: él siempre es el asiento 0; las manos ajenas y el mazo son solo un número de cartas. */
 function viewFor(room, seat) {
   const base = { v: room.v, code: room.code };
-  if (!room.s) return { ...base, waiting: true };
+  if (!room.s) { // sala de espera
+    return {
+      ...base, waiting: true, host: seat === 0, seat, free: SEATS - room.bots - room.seats.length,
+      people: room.seats.map(x => ({ name: x.name, online: x.streams.size > 0 })),
+    };
+  }
+  const humans = room.seats.length;
   const s = room.s, n = s.players.length, over = s.phase === 'roundEnd' || s.phase === 'gameEnd';
   const turnTo = i => (i - seat + n) % n, rotate = list => list.map((_, i) => list[(i + seat) % n]);
   const blank = list => list.map(() => 0);
   return {
     ...base,
-    online: rotate(s.players.map((_, i) => i >= HUMANS || room.seats[i].streams.size > 0)),
-    ready: rotate(s.players.map((_, i) => i >= HUMANS || room.seats[i].ready)),
+    online: rotate(s.players.map((_, i) => i >= humans || room.seats[i].streams.size > 0)),
+    ready: rotate(s.players.map((_, i) => i >= humans || room.seats[i].ready)),
     canUndo: s.turn === seat && room.undo.length > 0,
     s: {
       opts: s.opts, round: s.round, turnNo: s.turnNo, phase: s.phase, turn: turnTo(s.turn),
@@ -72,9 +78,10 @@ function createServer({ botDelay = 900 } = {}) {
   };
 
   function begin(room) {
-    room.s = R.newGame(room.opts, rnd);
+    const humans = room.seats.length;
+    room.s = R.newGame({ ...room.opts, rivals: humans + room.bots - 1 }, rnd);
     room.s.players.forEach((p, i) => {
-      const who = i < HUMANS ? { name: room.seats[i].name, face: 0 } : BOTS[i - HUMANS];
+      const who = i < humans ? { name: room.seats[i].name, face: 0 } : BOTS[i - humans];
       Object.assign(p, who);
     });
     room.undo = [];
@@ -83,9 +90,9 @@ function createServer({ botDelay = 900 } = {}) {
 
   function botTurn(room) {
     clearTimeout(room.timer);
-    if (room.s.turn < HUMANS || !['draw', 'play'].includes(room.s.phase)) return;
+    if (room.s.turn < room.seats.length || !['draw', 'play'].includes(room.s.phase)) return;
     room.timer = setTimeout(() => {
-      R.play(room.s, AI.think(room.s), rnd);
+      R.play(room.s, AI.think(room.s, rnd), rnd);
       send(room);
       botTurn(room);
     }, botDelay);
@@ -101,9 +108,10 @@ function createServer({ botDelay = 900 } = {}) {
     do code = Array.from({ length: 5 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
     const room = {
       code, v: 1, s: null, undo: [], timer: 0, touched: Date.now(), seats: [newSeat(cleanName(body.name) || 'Anfitrión')],
+      bots: oneOf(body.bots, [0, 1, 2], 0),
       opts: {
-        rivals: 1 + oneOf(body.bots, [0, 1, 2], 0), min: oneOf(body.min, [0, 30, 51], 0),
-        limit: oneOf(body.limit, [100, 200, 300], 100), level: 'hard',
+        min: oneOf(body.min, [0, 30, 51], 0),
+        limit: oneOf(body.limit, [100, 200, 300], 100), level: oneOf(body.level, ['easy', 'hard'], 'easy'),
       },
     };
     rooms.set(code, room);
@@ -111,19 +119,27 @@ function createServer({ botDelay = 900 } = {}) {
   }
 
   function join(room, body) {
-    if (room.seats.length >= HUMANS) refuse(409, 'Esa partida ya está completa.');
-    let name = cleanName(body.name) || 'Invitado';
-    if (name === room.seats[0].name) name += ' 2';
+    if (room.s) refuse(409, 'Esa partida ya ha empezado.');
+    if (room.seats.length + room.bots >= SEATS) refuse(409, 'Esa partida ya está completa: caben cuatro jugadores.');
+    const base = cleanName(body.name) || 'Invitado';
+    let name = base;
+    for (let n = 2; room.seats.some(x => x.name === name); n++) name = `${base} ${n}`;
     room.seats.push(newSeat(name));
-    begin(room);
     send(room);
-    return ticket(room, 1);
+    return ticket(room, room.seats.length - 1);
   }
 
   function act(room, seat, a) {
-    const s = room.s || refuse(409, 'Todavía falta un jugador.');
     if (!a || typeof a !== 'object') refuse(400, 'Jugada desconocida.');
-    if (a.t === 'ready') { // la ronda siguiente empieza cuando las dos personas han visto el resultado
+    if (a.t === 'start') { // empieza quien creó la partida, cuando ya están todos
+      if (room.s) refuse(409, 'La partida ya ha empezado.');
+      if (seat !== 0) refuse(403, 'Solo puede empezar quien creó la partida.');
+      if (room.seats.length < 2) refuse(409, 'Todavía no ha entrado nadie más.');
+      begin(room);
+      return send(room);
+    }
+    const s = room.s || refuse(409, 'La partida todavía no ha empezado.');
+    if (a.t === 'ready') { // la ronda siguiente empieza cuando todas las personas han visto el resultado
       if (!s.phase.endsWith('End')) refuse(409, 'La ronda sigue en juego.');
       room.seats[seat].ready = true;
       if (room.seats.every(x => x.ready)) {
@@ -147,6 +163,14 @@ function createServer({ botDelay = 900 } = {}) {
     if (a.t === 'meld' || a.t === 'lay') room.undo.push(copy); else room.undo = [];
     if (s.phase.endsWith('End')) room.undo = [];
     botTurn(room);
+    send(room);
+  }
+
+  // Antes de empezar, un invitado puede irse sin deshacer la sala; después, la partida se cierra para todos.
+  function quit(room, seat) {
+    if (room.s || seat === 0) return close(room);
+    const [gone] = room.seats.splice(seat, 1);
+    for (const res of gone.streams) res.end('data: {"closed":true}\n\n');
     send(room);
   }
 
@@ -209,7 +233,7 @@ function createServer({ botDelay = 900 } = {}) {
       if (verb === 'join') return json(200, join(room, body));
       const seat = seatOf(body.token);
       if (verb === 'check') return json(200, {});
-      if (verb === 'leave') { close(room); return json(200, {}); }
+      if (verb === 'leave') { quit(room, seat); return json(200, {}); }
       act(room, seat, body.action);
       json(200, { view: viewFor(room, seat) });
     } catch (e) {

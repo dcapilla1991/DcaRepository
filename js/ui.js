@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 640px)');
 
-  let net = null; // partida entre dos móviles: { code, token, v, live, online, ready, es }
+  let net = null; // partida entre varios móviles: { code, token, v, live, lobby, online, ready, es }
   let s, undo = [], sel = new Set(), note = null, sortBy = 0, timer = 0;
 
   /* ---------- Preferencias y estadísticas (se guardan aparte de la partida) ---------- */
@@ -180,7 +180,7 @@
 
   const ended = () => s.phase === 'roundEnd' || s.phase === 'gameEnd';
 
-  /* Hace una jugada. Contra la máquina se aplica aquí; entre dos móviles la decide el servidor. */
+  /* Hace una jugada. Contra la máquina se aplica aquí; entre móviles la decide el servidor. */
   function act(a) {
     if (net?.live) return send(a);
     const seat = s.turn, copy = JSON.stringify(s);
@@ -230,7 +230,7 @@
     $('end-rows').innerHTML = s.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total).map(({ p, i }) =>
       `<div class="score"><b>${who(i)}</b><span>+${points[i]}</span><span class="big">${p.total}</span>${p.hand.length ? `<div class="cards">${p.hand.map(c => `<span class="${cls(c)}">${face(c)}</span>`).join('')}</div>` : ''}</div>`).join('');
     const waits = net?.live && net.ready[ME];
-    $('btn-next').textContent = waits ? 'Esperando a la otra persona…' : over ? (net?.live ? 'Revancha' : 'Jugar otra partida') : 'Siguiente ronda';
+    $('btn-next').textContent = waits ? 'Esperando a los demás…' : over ? (net?.live ? 'Revancha' : 'Jugar otra partida') : 'Siguiente ronda';
     $('btn-next').disabled = Boolean(waits);
     $('btn-quit').hidden = !net?.live;
     if (!$('dlg-end').open) show('dlg-end'); // ya puede estar abierto: solo cambia el botón
@@ -410,7 +410,7 @@
   };
   narrow.addEventListener('change', render);
 
-  /* ---------- Partida entre dos móviles ---------- */
+  /* ---------- Partida entre varios móviles ---------- */
   const ROOM = 'remigio.sala';
   const keep = value => { try { value ? localStorage.setItem(ROOM, JSON.stringify(value)) : localStorage.removeItem(ROOM); } catch { /* sin almacenamiento no se podrá volver tras recargar */ } };
   const clean = name => String(name).replace(/[<>&"'`]/g, '') || 'Jugador';
@@ -449,7 +449,7 @@
     room.es.onmessage = e => {
       if (net !== room) return;
       const view = JSON.parse(e.data);
-      if (view.closed) return leave('La otra persona ha salido de la partida.');
+      if (view.closed) return leave('Alguien ha salido y la partida se ha cerrado.');
       receive(view);
     };
     room.es.onerror = async () => {
@@ -467,7 +467,12 @@
   document.addEventListener('visibilitychange', () => { if (net && !document.hidden) connect(); });
 
   function receive(view) {
-    if (view.v < net.v || view.waiting) return;
+    if (view.v < net.v) return;
+    if (view.waiting) {
+      Object.assign(net, { v: view.v, lobby: view });
+      if ($('dlg-online').open) openOnline();
+      return;
+    }
     const first = !net.live, before = first ? null : s, same = view.v === net.v;
     Object.assign(net, { v: view.v, live: true, online: view.online, ready: view.ready });
     if (same && !first) { say(''); render(); return; }
@@ -516,14 +521,20 @@
     $('on-room').hidden = !net;
     $('on-none').hidden = true;
     if (net) {
-      $('online-title').textContent = net.live ? 'Partida en curso' : 'Esperando a la otra persona';
+      $('online-title').textContent = net.live ? 'Partida en curso' : 'Sala de espera';
       $('on-code').textContent = net.code;
       $('on-invite').hidden = Boolean(net.live);
       $('on-link').textContent = net.link;
+      const { people = [], host, seat, free } = net.lobby || {};
+      $('on-people').innerHTML = people.map((p, i) => `<li>${clean(p.name)}${i === seat ? ' (tú)' : p.online ? '' : ' (sin conexión)'}</li>`).join('');
+      $('btn-start').hidden = !host || people.length < 2;
+      $('on-wait').textContent = !net.lobby ? 'Conectando…' : people.length < 2 ? 'Esperando a que entre alguien…'
+        : !host ? `Empezará cuando ${clean(people[0].name)} pulse «Empezar».`
+          : free ? 'Pulsa «Empezar» cuando estéis todos. Después ya no podrá entrar nadie más.' : 'Ya no cabe nadie más. Pulsa «Empezar».';
       if (!$('dlg-online').open) show('dlg-online');
       return;
     }
-    $('online-title').textContent = 'Jugar con otra persona';
+    $('online-title').textContent = 'Jugar con otras personas';
     $('on-name').value ||= prefs.name || '';
     if (code) $('on-input').value = code;
     $('on-create').hidden = Boolean(code);
@@ -535,20 +546,21 @@
     }
   }
 
-  async function enter(path, body, isHost) {
+  async function enter(path, body) {
     const name = $('on-name').value.trim();
-    if (!name) { note2('Escribe tu nombre para que la otra persona te reconozca.'); $('on-name').focus(); return; }
+    if (!name) { note2('Escribe tu nombre para que los demás te reconozcan.'); $('on-name').focus(); return; }
     prefs.name = name;
     store('remigio.prefs', prefs);
     note2('Conectando…');
     try {
       const { code, token, view } = await call(path, { name, ...body });
       net = { code, token, v: 0, live: false };
-      if (isHost) net.link = await invite(code);
+      net.link = await invite(code);
       keep({ code, token, link: net.link });
       history.replaceState(null, '', location.pathname + location.search);
       connect();
-      if (view.waiting) openOnline(); else receive(view);
+      receive(view);
+      if (view.waiting) openOnline();
     } catch (e) { note2(e.message); }
   }
   async function invite(code) {
@@ -580,7 +592,15 @@
   };
   $('btn-create').onclick = () => {
     const f = new FormData($('on-form'));
-    enter('api/rooms', { bots: +f.get('bots'), min: +f.get('omin'), limit: +f.get('olimit') }, true);
+    enter('api/rooms', { bots: +f.get('bots'), min: +f.get('omin'), limit: +f.get('olimit'), level: f.get('olevel') });
+  };
+  $('btn-start').onclick = async () => {
+    const room = net;
+    note2('');
+    try {
+      const { view } = await call(`api/rooms/${room.code}/act`, { token: room.token, action: { t: 'start' } });
+      if (net === room) receive(view);
+    } catch (e) { note2(e.message); }
   };
   $('btn-share').onclick = async () => {
     try {

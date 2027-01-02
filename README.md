@@ -1,7 +1,7 @@
 # Remigio
 
 Juego de cartas Remigio (rummy español) para el navegador: contra uno, dos o tres rivales automáticos,
-o entre dos personas, cada una en su móvil. HTML, CSS y JavaScript sin dependencias ni compilación.
+o entre dos, tres o cuatro personas, cada una en su móvil. HTML, CSS y JavaScript sin dependencias ni compilación.
 
 ## Jugar
 
@@ -11,12 +11,13 @@ La partida, las preferencias y las estadísticas se guardan solas en el navegado
 En el menú se eligen la velocidad de los rivales y el sonido, y se consultan las reglas y las estadísticas.
 El botón «Jugadas» muestra lo que ha hecho cada jugador en la ronda.
 
-## Dos personas en dos móviles
+## Varias personas, cada una en su móvil
 
-Hace falta el servidor incluido (`server.js`). Una persona pulsa «Nueva» → «Jugar con otra persona» → «Crear partida»
-y envía el enlace o el código de cinco letras; la otra entra y la partida empieza. Se pueden añadir uno o dos rivales automáticos.
+Hace falta el servidor incluido (`server.js`). Una persona pulsa «Nueva» → «Jugar con otras personas» → «Crear partida»
+y envía el enlace o el código de cinco letras; los demás entran y, cuando están todos,
+quien la creó pulsa «Empezar». Se pueden añadir uno o dos rivales automáticos; caben cuatro jugadores en total.
 
-**En la misma wifi.** En un ordenador, ejecuta `npm start` y abre en los dos móviles la dirección que muestra
+**En la misma wifi.** En un ordenador, ejecuta `npm start` y abre en los móviles la dirección que muestra
 (`http://192.168.x.x:8080`). Si no carga, permite Node en el cortafuegos; algunas wifis de invitados aíslan los equipos.
 
 **A distancia.** Sube el repositorio a un servicio que ejecute Node, como un «web service»:
@@ -47,5 +48,5 @@ En fácil (el nivel inicial) los rivales se despistan la mitad de las veces; en 
 | `js/engine.js` | Reglas y estado, sin DOM |
 | `js/ai.js` | Rival automático; solo usa su mano y lo visible en la mesa |
 | `js/ui.js` | Interfaz |
-| `server.js` | Web y partidas entre dos móviles (HTTP y Server-Sent Events) |
+| `server.js` | Web y partidas entre varios móviles (HTTP y Server-Sent Events) |
 | `tests/` | Pruebas del motor y del servidor, con partidas completas simuladas (`npm test`) |

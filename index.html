@@ -48,7 +48,7 @@
 <dialog id="dlg-new" aria-labelledby="new-title">
   <form id="form-new">
     <h2 id="new-title">Nueva partida</h2>
-    <button type="button" id="btn-online" class="wide">Jugar con otra persona</button>
+    <button type="button" id="btn-online" class="wide">Jugar con otras personas</button>
     <p>O contra la máquina:</p>
     <fieldset><legend>Rivales</legend>
       <label><input type="radio" name="rivals" id="riv-1" value="1"><span>1</span></label>
@@ -87,11 +87,11 @@
       <label><input type="radio" name="sound" id="snd-off" value="off"><span>Silencio</span></label>
     </fieldset>
   </form>
-  <div class="row"><button type="button" id="btn-online-2">Jugar con otra persona</button><button type="button" id="btn-rules">Reglas</button><button type="button" id="btn-stats">Estadísticas</button><button type="button" class="main" data-close>Volver</button></div>
+  <div class="row"><button type="button" id="btn-online-2">Jugar con otras personas</button><button type="button" id="btn-rules">Reglas</button><button type="button" id="btn-stats">Estadísticas</button><button type="button" class="main" data-close>Volver</button></div>
 </dialog>
 
 <dialog id="dlg-online" aria-labelledby="online-title">
-  <h2 id="online-title">Jugar con otra persona</h2>
+  <h2 id="online-title">Jugar con otras personas</h2>
   <form id="on-form">
     <label class="field" for="on-name">Tu nombre</label>
     <input type="text" id="on-name" maxlength="14" autocomplete="nickname">
@@ -103,6 +103,10 @@
         <label><input type="radio" name="bots" id="bot-0" value="0" checked><span>Ninguno</span></label>
         <label><input type="radio" name="bots" id="bot-1" value="1"><span>1</span></label>
         <label><input type="radio" name="bots" id="bot-2" value="2"><span>2</span></label>
+      </fieldset>
+      <fieldset><legend>Nivel de los automáticos</legend>
+        <label><input type="radio" name="olevel" id="olev-easy" value="easy" checked><span>Fácil</span></label>
+        <label><input type="radio" name="olevel" id="olev-hard" value="hard"><span>Difícil</span></label>
       </fieldset>
       <fieldset><legend>Puntos para abrir</legend>
         <label><input type="radio" name="omin" id="omin-0" value="0" checked><span>Libre</span></label>
@@ -121,13 +125,17 @@
     <p>Código de la partida</p>
     <p id="on-code"></p>
     <div id="on-invite">
-      <p>Envía el enlace o dile el código. La partida empieza sola cuando entre.</p>
+      <p>Envía el enlace o el código a quien quiera jugar. Caben cuatro jugadores, contando los automáticos.</p>
       <p id="on-link"></p>
       <button type="button" id="btn-share" class="main wide">Enviar o copiar enlace</button>
+      <h3>Ya están</h3>
+      <ul id="on-people"></ul>
+      <p id="on-wait"></p>
+      <button type="button" id="btn-start" class="main wide">Empezar</button>
     </div>
     <button type="button" id="btn-leave" class="wide">Salir de la partida</button>
   </div>
-  <p id="on-none" hidden>Para jugar en dos móviles hace falta el servidor del juego, y esta copia no lo tiene. Está en el repositorio: arráncalo con «npm start» y abre la dirección que aparece.</p>
+  <p id="on-none" hidden>Para jugar en varios móviles hace falta el servidor del juego, y esta copia no lo tiene. Está en el repositorio: arráncalo con «npm start» y abre la dirección que aparece.</p>
   <p id="on-note" role="status"></p>
   <div class="row"><button type="button" data-close>Cerrar</button></div>
 </dialog>
