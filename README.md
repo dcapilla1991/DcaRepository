@@ -18,6 +18,7 @@ La partida se guarda sola en el navegador.
 - Al llegar alguien al límite (100, 200 o 300), gana quien tenga menos puntos.
 
 Se pueden elegir rivales, nivel, puntos mínimos para abrir (libre, 30 o 51) y límite.
+En fácil (el nivel inicial) los rivales se despistan la mitad de las veces; en difícil bajan siempre que pueden.
 
 ## Código
 

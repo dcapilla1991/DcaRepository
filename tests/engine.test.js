@@ -107,7 +107,7 @@ test('la IA completa partidas legales sin perder cartas', () => {
     let steps = 0;
     while (s.phase !== 'gameEnd') {
       if (s.phase === 'roundEnd') R.deal(s, rnd);
-      R.apply(s, AI.think(s), rnd);
+      R.apply(s, AI.think(s, rnd), rnd);
       const all = [...s.stock, ...s.discard, ...s.players.flatMap(p => p.hand), ...s.melds.flatMap(m => m.cards)];
       assert.equal(new Set(all.map(c => c.id)).size, 108);
       assert.equal(all.length, 108);
@@ -115,4 +115,26 @@ test('la IA completa partidas legales sin perder cartas', () => {
       assert.ok(++steps < 20000, 'partida interminable');
     }
   }
+});
+
+test('en fácil el rival se despista; en difícil baja siempre que puede', () => {
+  const play = (level, roll) => {
+    const s = table('7S 7H 7D 2C KH', { opened: false });
+    s.opts.level = level;
+    return AI.think(s, () => roll).t;
+  };
+  assert.equal(play('easy', 0), 'discard');
+  assert.equal(play('easy', 0.99), 'meld');
+  assert.equal(play('hard', 0), 'meld');
+});
+
+test('el nivel fácil gana menos rondas que el difícil', () => {
+  const rnd = rng(7), wins = [0, 0];
+  for (let i = 0; i < 200; i++) {
+    const s = R.newGame({ rivals: 1 }, rnd);
+    while (s.phase === 'draw' || s.phase === 'play')
+      R.apply(s, AI.think({ ...s, opts: { ...s.opts, level: s.turn ? 'easy' : 'hard' } }, rnd), rnd);
+    if (s.result.winner >= 0) wins[s.result.winner]++;
+  }
+  assert.ok(wins[0] > wins[1] * 1.5, `difícil ${wins[0]}, fácil ${wins[1]}`);
 });

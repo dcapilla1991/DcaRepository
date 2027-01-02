@@ -15,9 +15,13 @@
     return [0, 5, 3][gap(a, b)] || 0;
   }
 
+  // En fácil, probabilidad de que el rival no vea una jugada buena que tiene delante.
+  const MISS = 0.5;
+
   /* Siguiente jugada para el jugador en turno. */
-  function think(s) {
+  function think(s, rnd = Math.random) {
     const p = s.players[s.turn], hand = p.hand, hard = s.opts.level !== 'easy';
+    const misses = () => !hard && rnd() < MISS;
     const spot = card => s.melds.find(m => R.fit(m, card));
 
     if (s.phase === 'draw') {
@@ -25,15 +29,15 @@
       const useful = top && (R.isJoker(top) || (p.openedAt && spot(top)) ||
         R.solver([...hand, top]).best().sets.flat().some(c => c.id === top.id) &&
         R.solver([...hand, top]).best().value > R.solver(hand).best().value);
-      return { t: 'draw', from: useful ? 'discard' : 'stock' };
+      return { t: 'draw', from: useful && !misses() ? 'discard' : 'stock' };
     }
 
-    const solved = R.solver(hand);
-    for (const plan of [solved.best(), R.solver(hand, 'pts').best()])
+    const solved = R.solver(hand), passes = misses(); // si se despista, descarta sin bajar ni añadir
+    if (!passes) for (const plan of [solved.best(), R.solver(hand, 'pts').best()])
       if (plan.sets.length && (p.openedAt || plan.pts >= s.opts.min))
         return { t: 'meld', ids: plan.sets.flat().map(c => c.id) };
 
-    if (p.openedAt) {
+    if (!passes && p.openedAt) {
       for (const card of hand) {
         if (R.isJoker(card) && hand.length > 2) continue; // el comodín se guarda salvo para cerrar
         const meld = spot(card);

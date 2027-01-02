@@ -4,7 +4,7 @@
   'use strict';
 
   const HAND = 10;
-  const DEFAULTS = { rivals: 2, min: 0, limit: 100, level: 'hard' };
+  const DEFAULTS = { rivals: 2, min: 0, limit: 100, level: 'easy' };
   const NAMES = ['Tú', 'Carmen', 'Paco', 'Lola'];
 
   const isJoker = c => c.r === 0;
